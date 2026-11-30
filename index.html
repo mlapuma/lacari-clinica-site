@@ -107,6 +107,12 @@ body:not(.internal-page) :focus-visible { outline-color: #9a722c; }
   body:not(.internal-page) .pathway-card:hover { transform: none; }
 }
 
+/* Reduz composição de camadas translúcidas no primeiro viewport móvel. */
+@media(max-width:700px) {
+  body:not(.internal-page) .header { backdrop-filter:none; background:#fffdf9; }
+  body:not(.internal-page) .hero-rating,
+  body:not(.internal-page) .trust-row li { backdrop-filter:none; background:rgba(34,27,18,.82); }
+}
 </style>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
