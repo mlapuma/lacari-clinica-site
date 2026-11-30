@@ -25,3 +25,17 @@ jobs:
         run: |
           curl --fail --location --silent --show-error --retry 2 --max-time 20 --output /tmp/lacari-robots.txt https://clinicalacari.com.br/robots.txt
           grep -q 'Sitemap: https://clinicalacari.com.br/sitemap.xml' /tmp/lacari-robots.txt
+      - name: Verificar domínio preferencial e HTTPS
+        run: |
+          set -eu
+          for url in http://clinicalacari.com.br/ http://www.clinicalacari.com.br/ https://www.clinicalacari.com.br/; do
+            result=$(curl --fail --location --silent --show-error --max-time 30 --output /dev/null --write-out '%{url_effective}' "$url")
+            test "$result" = "https://clinicalacari.com.br/" || { echo "Redirecionamento incorreto: $url -> $result"; exit 1; }
+          done
+      - name: Verificar URLs prioritárias e canonical
+        run: |
+          set -eu
+          for page in dentista-infantil-itaquera.html blog/siso-nascendo-sintomas.html tratamento-de-canal-sem-dor.html blog/clareamento-dental-doi.html ferramentas-saude-bucal.html; do
+            curl --fail --location --silent --show-error --max-time 30 "https://clinicalacari.com.br/$page" -o /tmp/lacari-page.html
+            grep -Fq "rel=\"canonical\" href=\"https://clinicalacari.com.br/$page\"" /tmp/lacari-page.html
+          done
