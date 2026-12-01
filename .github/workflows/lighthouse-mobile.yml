@@ -1,0 +1,37 @@
+name: Lighthouse mobile
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 12 * * 1'
+permissions:
+  contents: read
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Medir site publicado (mobile)
+        run: |
+          mkdir -p reports
+          npx --yes lighthouse@12.8.2 https://clinicalacari.com.br/ --only-categories=performance,accessibility,best-practices,seo --chrome-flags="--headless --no-sandbox" --output=json --output=html --output-path=reports/lighthouse
+      - name: Resumo das métricas
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const r = JSON.parse(fs.readFileSync('reports/lighthouse.report.json','utf8'));
+          if (r.runtimeError) throw new Error(r.runtimeError.message);
+          const lines = ['## Lighthouse mobile', '', '| Categoria | Pontuação |', '|---|---:|'];
+          for (const [key, c] of Object.entries(r.categories)) lines.push('| '+key+' | '+Math.round(c.score*100)+' |');
+          lines.push('', '| Métrica | Resultado |', '|---|---:|');
+          for (const key of ['first-contentful-paint','largest-contentful-paint','total-blocking-time','cumulative-layout-shift','speed-index']) lines.push('| '+key+' | '+r.audits[key].displayValue+' |');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-mobile
+          path: reports/
+          retention-days: 14
