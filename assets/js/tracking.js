@@ -6,6 +6,10 @@ window.LACARI_TRACKING_CONFIG = {
 };
 
 (function () {
+    // Prevent duplicate initialization if the tracking script is included twice.
+    if (window.__lacariTrackingInitialized) return;
+    window.__lacariTrackingInitialized = true;
+
     const config = window.LACARI_TRACKING_CONFIG || {};
     const hasValue = value => typeof value === 'string' && value.trim() && !value.includes('XXXX');
 
@@ -209,7 +213,7 @@ window.LACARI_TRACKING_CONFIG = {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyTechnicalEnhancements, { once: true });
     else applyTechnicalEnhancements();
 
-    if (hasValue(config.googleTagManagerId)) {
+    if (hasValue(config.googleTagManagerId) && !document.getElementById('lacari-gtm')) {
         window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
         loadScript(`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(config.googleTagManagerId)}`, 'lacari-gtm');
     }
