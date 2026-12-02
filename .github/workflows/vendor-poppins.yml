@@ -1,0 +1,45 @@
+name: Preparar fontes Poppins locais
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versão exata de @fontsource/poppins (ex.: 5.x.y)'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Importar fontes e licença
+        env:
+          FONT_VERSION: ${{ inputs.version }}
+        run: bash scripts/vendor-poppins.sh "$FONT_VERSION"
+      - name: Validar arquivos gerados
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const css = fs.readFileSync('assets/fonts/poppins.css','utf8');
+          for (const weight of [400,500,600,700]) {
+            if (!new RegExp('font-weight:\\s*'+weight+'\\s*;').test(css)) throw Error('Peso ausente: '+weight);
+          }
+          const files = [...css.matchAll(/url\(['"]?\.\/files\/([^'")]+)['"]?\)/g)];
+          if (!files.length) throw Error('Nenhuma fonte referenciada');
+          for (const [,file] of files) {
+            const bytes = fs.readFileSync('assets/fonts/files/'+file);
+            if (file.endsWith('.woff2') && bytes.subarray(0,4).toString() !== 'wOF2') throw Error('WOFF2 inválido: '+file);
+          }
+          if (!fs.statSync('assets/fonts/LICENSE.txt').size) throw Error('Licença vazia');
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poppins-local
+          path: assets/fonts/
+          if-no-files-found: error
+          retention-days: 14
