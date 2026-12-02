@@ -41,6 +41,28 @@ jobs:
           for (const key of ['first-contentful-paint','largest-contentful-paint','total-blocking-time','cumulative-layout-shift','speed-index']) lines.push('| '+key+' | '+r.audits[key].displayValue+' |');
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
           NODE
+      - name: Verificar metas de qualidade (avisos)
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const r = JSON.parse(fs.readFileSync('reports/lighthouse.report.json','utf8'));
+          const goals = [
+            ['Performance', r.categories.performance.score * 100, 95, 'min'],
+            ['Acessibilidade', r.categories.accessibility.score * 100, 95, 'min'],
+            ['SEO', r.categories.seo.score * 100, 100, 'min'],
+            ['Boas práticas', r.categories['best-practices'].score * 100, 100, 'min'],
+            ['LCP (ms)', r.audits['largest-contentful-paint'].numericValue, 2500, 'max'],
+            ['CLS', r.audits['cumulative-layout-shift'].numericValue, 0.1, 'max'],
+            ['TBT (ms)', r.audits['total-blocking-time'].numericValue, 200, 'max']
+          ];
+          const lines = ['', '## Metas de qualidade (laboratório)', '', '| Indicador | Resultado | Meta | Status |', '|---|---:|---:|---|'];
+          for (const [name, value, goal, direction] of goals) {
+            const ok = Number.isFinite(value) && (direction === 'min' ? value >= goal : value <= goal);
+            lines.push('| '+name+' | '+(Number.isFinite(value) ? Number(value.toFixed(3)) : 'N/D')+' | '+(direction === 'min' ? '≥ ' : '≤ ')+goal+' | '+(ok ? 'OK' : 'Atenção')+' |');
+            if (!ok) console.log('::warning::Meta não atingida: '+name+' ('+value+')');
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n')+'\n');
+          NODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
