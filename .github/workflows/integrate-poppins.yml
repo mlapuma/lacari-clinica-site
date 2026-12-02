@@ -1,0 +1,75 @@
+name: Integrar fontes Poppins locais
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versão exata usada na importação validada'
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Importar fontes
+        env:
+          FONT_VERSION: ${{ inputs.version }}
+        run: bash scripts/vendor-poppins.sh "$FONT_VERSION"
+      - name: Migrar referências e validar
+        run: |
+          python3 <<'PY'
+          import pathlib, re
+          root = pathlib.Path('.')
+          css = root / 'assets/fonts/poppins.css'
+          data = css.read_text()
+          for weight in (400,500,600,700):
+              assert re.search(r'font-weight:\s*'+str(weight)+r'\s*;',data), weight
+          refs = re.findall(r'url\([\'"]?\./files/([^\'")]+)',data)
+          assert refs
+          for ref in refs:
+              p = css.parent / 'files' / ref
+              assert p.is_file(), ref
+              if ref.endswith('.woff2'):
+                  assert p.read_bytes()[:4] == b'wOF2', ref
+          assert (css.parent / 'LICENSE.txt').stat().st_size
+          changed = 0
+          for p in root.rglob('*.html'):
+              if any(part.startswith('.') for part in p.parts):
+                  continue
+              old = p.read_text()
+              if 'fonts.googleapis.com' not in old:
+                  continue
+              tags = re.findall(r'<link\b[^>]*>',old,re.I)
+              remote = [t for t in tags if 'fonts.googleapis.com/css' in t]
+              if not remote or any('family=Poppins' not in t or re.search(r'family=[^&"\']*;',t.split('family=Poppins')[0]) for t in remote):
+                  continue
+              # Preserve unrelated font families and unsupported weights.
+              if any(not re.search(r'family=Poppins:wght@400;500;600;700(?:&|&amp;)',t) for t in remote):
+                  continue
+              new = re.sub(r'<noscript>\s*<link\b[^>]*fonts\.googleapis\.com/css[^>]*>\s*</noscript>', '',old,flags=re.I)
+              new = re.sub(r'<link\b[^>]*href=["\']https://fonts\.(?:googleapis|gstatic)\.com["\'][^>]*>','',new,flags=re.I)
+              new = re.sub(r'<link\b[^>]*href=["\']https://fonts\.googleapis\.com/css[^>]*>','<link rel="stylesheet" href="/assets/fonts/poppins.css">',new,count=1,flags=re.I)
+              assert 'fonts.googleapis.com/css' not in new, p
+              p.write_text(new)
+              changed += 1
+          assert changed, 'Nenhuma página compatível encontrada'
+          print('Páginas migradas:',changed)
+          PY
+      - name: Commit e publicação
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/fonts
+          git add -u -- '*.html'
+          git diff --cached --stat
+          git diff --cached --quiet && exit 0
+          git commit -m "perf: hospedar fontes Poppins localmente"
+          git push origin HEAD:main
