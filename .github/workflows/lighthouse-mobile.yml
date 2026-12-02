@@ -63,6 +63,50 @@ jobs:
           }
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n')+'\n');
           NODE
+      - name: Recuperar auditoria anterior
+        uses: actions/cache/restore@v4
+        with:
+          path: .lighthouse-baseline
+          key: lighthouse-mobile-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            lighthouse-mobile-baseline-
+      - name: Comparar com auditoria anterior
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const file = '.lighthouse-baseline/report.json';
+          const current = JSON.parse(fs.readFileSync('reports/lighthouse.report.json','utf8'));
+          const lines = ['', '## Comparação com auditoria anterior', ''];
+          const metrics = [
+            ['Performance (pontos)', r => r.categories.performance.score * 100, 5, -1],
+            ['LCP (ms)', r => r.audits['largest-contentful-paint'].numericValue, 300, 1],
+            ['CLS', r => r.audits['cumulative-layout-shift'].numericValue, 0.03, 1],
+            ['TBT (ms)', r => r.audits['total-blocking-time'].numericValue, 100, 1]
+          ];
+          let previous;
+          try { previous = JSON.parse(fs.readFileSync(file,'utf8')); }
+          catch (error) { lines.push('Sem referência anterior válida; esta auditoria inicia uma nova referência.'); }
+          if (previous && !previous.runtimeError && previous.lighthouseVersion === current.lighthouseVersion && previous.finalDisplayedUrl === current.finalDisplayedUrl) {
+            lines.push('| Indicador | Anterior | Atual | Variação | Status |', '|---|---:|---:|---:|---|');
+            for (const [name, read, tolerance, direction] of metrics) {
+              const before = read(previous), after = read(current);
+              if (!Number.isFinite(before) || !Number.isFinite(after)) continue;
+              const delta = after - before;
+              const regression = delta * direction >= tolerance;
+              const fmt = n => Number(n.toFixed(3));
+              lines.push('| '+name+' | '+fmt(before)+' | '+fmt(after)+' | '+fmt(delta)+' | '+(regression ? 'Possível regressão' : 'OK')+' |');
+              if (regression) console.log('::warning::Possível regressão: '+name+' ('+fmt(delta)+')');
+            }
+          } else if (previous) lines.push('Referência incompatível; comparação ignorada.');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n')+'\n');
+          fs.mkdirSync('.lighthouse-baseline', {recursive:true});
+          fs.writeFileSync(file, JSON.stringify(current));
+          NODE
+      - name: Salvar referência para próxima auditoria
+        uses: actions/cache/save@v4
+        with:
+          path: .lighthouse-baseline
+          key: lighthouse-mobile-baseline-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
