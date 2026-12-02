@@ -16,9 +16,10 @@ window.LACARI_TRACKING_CONFIG = {
     const campaignKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid'];
 
     function getCampaignAttribution() {
+        const query = new URLSearchParams(window.location.search);
         const current = Object.fromEntries(
             campaignKeys
-                .map(key => [key, new URLSearchParams(window.location.search).get(key)])
+                .map(key => [key, query.get(key)])
                 .filter(([, value]) => value)
         );
 
@@ -252,6 +253,11 @@ window.LACARI_TRACKING_CONFIG = {
         const link = target?.closest('a[href]');
         if (!link) return;
 
+        const isWhatsApp = ['wa.me', 'api.whatsapp.com'].includes(link.hostname.toLowerCase());
+        const isPhone = link.protocol === 'tel:';
+        const isRoute = /(^|\.)google\.(?:com|com\.br|co\.uk|[a-z]{2})$/i.test(link.hostname) && /maps|dir/.test(link.href);
+        if (!isWhatsApp && !isPhone && !isRoute) return;
+
         const section = link.closest('section');
         const sourceSection = section?.id || section?.classList?.[0] || 'global';
         const common = {
@@ -261,14 +267,13 @@ window.LACARI_TRACKING_CONFIG = {
             interaction_type: 'outbound_click'
         };
 
-        const isWhatsApp = ['wa.me', 'api.whatsapp.com'].includes(link.hostname.toLowerCase());
         if (isWhatsApp) {
             // WhatsApp paths may contain a patient's or clinic's phone number.
             // Keep only the verified origin in analytics.
             window.lacariTrack('whatsapp_click', { ...common, link_url: link.origin, link_text: 'WhatsApp', contact_channel: 'whatsapp', contact_status: 'initiated', intent: /^[a-z0-9_]{1,64}$/.test(link.dataset.intent || '') ? link.dataset.intent : 'unspecified' });
-        } else if (link.protocol === 'tel:') {
+        } else if (isPhone) {
             window.lacariTrack('phone_click', common);
-        } else if (/(^|\.)google\.(?:com|com\.br|co\.uk|[a-z]{2})$/i.test(link.hostname) && /maps|dir/.test(link.href)) {
+        } else if (isRoute) {
             window.lacariTrack('route_click', common);
         }
     });
