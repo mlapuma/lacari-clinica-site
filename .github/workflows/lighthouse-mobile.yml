@@ -113,3 +113,39 @@ jobs:
           name: lighthouse-mobile
           path: reports/
           retention-days: 14
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Aguardar propagação do deploy
+        if: github.event_name == 'push'
+        run: sleep 120
+      - name: Medir site publicado (desktop)
+        run: |
+          mkdir -p reports
+          npx --yes lighthouse@12.8.2 https://clinicalacari.com.br/ --preset=desktop --only-categories=performance,accessibility,best-practices,seo --chrome-flags="--headless --no-sandbox" --output=json --output=html --output-path=reports/lighthouse
+      - name: Resumo e oportunidades
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const r = JSON.parse(fs.readFileSync('reports/lighthouse.report.json','utf8'));
+          if (r.runtimeError) throw new Error(r.runtimeError.message);
+          const lines = ['## Lighthouse desktop', '', '| Categoria | Pontuação |', '|---|---:|'];
+          for (const [key,c] of Object.entries(r.categories)) lines.push('| '+key+' | '+Math.round(c.score*100)+' |');
+          lines.push('', '| Métrica | Resultado |', '|---|---:|');
+          for (const key of ['first-contentful-paint','largest-contentful-paint','total-blocking-time','cumulative-layout-shift','speed-index']) lines.push('| '+key+' | '+r.audits[key].displayValue+' |');
+          lines.push('', '### Oportunidades com economia estimada', '', '| Auditoria | Economia (ms) |', '|---|---:|');
+          const opportunities = Object.values(r.audits).filter(a => a.details?.type === 'opportunity' && a.details.overallSavingsMs > 0).sort((a,b) => b.details.overallSavingsMs-a.details.overallSavingsMs);
+          for (const a of opportunities.slice(0,10)) lines.push('| '+a.id+' | '+Math.round(a.details.overallSavingsMs)+' |');
+          if (!opportunities.length) lines.push('| Nenhuma oportunidade quantificada | — |');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-desktop
+          path: reports/
+          retention-days: 14
