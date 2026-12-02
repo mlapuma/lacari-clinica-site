@@ -2157,3 +2157,19 @@ textarea:focus {
   width: 40px;
   height: 40px;
 }
+
+/* Mobile: avoid unnecessary hero compositing and touch hover effects. */
+@media (max-width: 700px) {
+    body:not(.internal-page) .hero-bg { transform: none; }
+}
+@media (hover: none) {
+    .lacari-gallery-item:hover img { transform: none; }
+    .btn:hover { transform: none; }
+    body:not(.internal-page) .pathway-card:hover { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .lacari-gallery-item img, .btn, .nav-toggle span, .nav-link::after {
+        transition: none;
+    }
+    .lacari-gallery-item:hover img, .btn:hover { transform: none; }
+}
